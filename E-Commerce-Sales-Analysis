@@ -1,0 +1,228 @@
+
+-- PROJECT: E-Commerce Sales Analysis
+-- DATABASE: MySQL / PostgreSQL Compatible
+-- PURPOSE : SQL Portfolio Project for Data Analyst Roles
+
+
+
+-- STEP 1: CREATE TABLES
+
+
+CREATE TABLE customers (
+    customer_id   INT PRIMARY KEY,
+    customer_name VARCHAR(100),
+    city          VARCHAR(50),
+    email         VARCHAR(100)
+);
+
+CREATE TABLE products (
+    product_id   INT PRIMARY KEY,
+    product_name VARCHAR(100),
+    category     VARCHAR(50),
+    price        DECIMAL(10,2)
+);
+
+CREATE TABLE orders (
+    order_id    INT PRIMARY KEY,
+    customer_id INT,
+    order_date  DATE,
+    status      VARCHAR(20),
+    FOREIGN KEY (customer_id)
+        REFERENCES customers(customer_id)
+);
+
+CREATE TABLE order_items (
+    item_id    INT PRIMARY KEY,
+    order_id   INT,
+    product_id INT,
+    quantity   INT,
+    FOREIGN KEY (order_id)
+        REFERENCES orders(order_id),
+    FOREIGN KEY (product_id)
+        REFERENCES products(product_id)
+);
+
+
+-- STEP 2: INSERT SAMPLE DATA
+
+
+-- Customers
+INSERT INTO customers VALUES
+(1, 'Arun Kumar',   'Chennai',   'arun@email.com'),
+(2, 'Priya Sharma', 'Mumbai',    'priya@email.com'),
+(3, 'Ravi Verma',   'Delhi',     'ravi@email.com'),
+(4, 'Sneha Nair',   'Bangalore', 'sneha@email.com'),
+(5, 'Kiran Patel',  'Ahmedabad', 'kiran@email.com'),
+(6, 'Divya Rao',    'Hyderabad', 'divya@email.com'),
+(7, 'Amit Singh',   'Pune',      'amit@email.com'),
+(8, 'Meena Thomas', 'Kochi',     'meena@email.com');
+
+
+-- Products
+INSERT INTO products VALUES
+(1,  'Laptop Pro 15',  'Electronics', 65000.00),
+(2,  'Wireless Mouse', 'Electronics',   850.00),
+(3,  'USB-C Hub',      'Electronics',  2200.00),
+(4,  'Desk Chair',     'Furniture',   12000.00),
+(5,  'Standing Desk',  'Furniture',   18500.00),
+(6,  'Notebook Pack',  'Stationery',    350.00),
+(7,  'Pen Set',        'Stationery',    180.00),
+(8,  'Monitor 27"',    'Electronics', 22000.00),
+(9,  'Keyboard',       'Electronics',  3500.00),
+(10, 'Bookshelf',      'Furniture',    8000.00);
+
+
+-- Orders
+INSERT INTO orders VALUES
+(101, 1, '2024-01-10', 'Delivered'),
+(102, 2, '2024-01-15', 'Delivered'),
+(103, 3, '2024-02-05', 'Delivered'),
+(104, 1, '2024-02-20', 'Delivered'),
+(105, 4, '2024-03-01', 'Cancelled'),
+(106, 5, '2024-03-12', 'Delivered'),
+(107, 6, '2024-03-18', 'Delivered'),
+(108, 2, '2024-04-02', 'Delivered'),
+(109, 7, '2024-04-15', 'Delivered'),
+(110, 8, '2024-04-28', 'Pending'),
+(111, 3, '2024-05-05', 'Delivered'),
+(112, 1, '2024-05-20', 'Delivered');
+
+
+-- Order Items
+INSERT INTO order_items VALUES
+(1, 101, 1, 1),
+(2, 101, 2, 2),
+(3, 102, 4, 1),
+(4, 102, 6, 3),
+(5, 103, 8, 1),
+(6, 103, 9, 1),
+(7, 104, 3, 2),
+(8, 105, 5, 1),
+(9, 106, 2, 1),
+(10,106, 7, 5),
+(11,107, 1, 1),
+(12,108,10, 1),
+(13,108, 6, 2),
+(14,109, 3, 1),
+(15,110, 8, 2),
+(16,111, 9, 1),
+(17,111, 2, 3),
+(18,112, 5, 1);
+
+
+
+-- STEP 3: ANALYSIS QUERIES
+
+
+
+-- 1. Total Revenue Per Customer
+SELECT
+    c.customer_name,
+    c.city,
+    COUNT(DISTINCT o.order_id) AS total_orders,
+    SUM(oi.quantity * p.price) AS total_spent
+FROM customers c
+JOIN orders o
+    ON c.customer_id = o.customer_id
+JOIN order_items oi
+    ON o.order_id = oi.order_id
+JOIN products p
+    ON oi.product_id = p.product_id
+WHERE o.status = 'Delivered'
+GROUP BY c.customer_id, c.customer_name, c.city
+ORDER BY total_spent DESC;
+
+
+-- 2. Top 3 Best-Selling Products
+SELECT
+    p.product_name,
+    p.category,
+    SUM(oi.quantity) AS units_sold,
+    SUM(oi.quantity * p.price) AS revenue_generated
+FROM products p
+JOIN order_items oi
+    ON p.product_id = oi.product_id
+JOIN orders o
+    ON oi.order_id = o.order_id
+WHERE o.status = 'Delivered'
+GROUP BY p.product_id, p.product_name, p.category
+ORDER BY units_sold DESC
+LIMIT 3;
+
+
+-- 3. Monthly Revenue Trend
+SELECT
+    DATE_FORMAT(o.order_date, '%Y-%m') AS month,
+    COUNT(DISTINCT o.order_id) AS orders_placed,
+    SUM(oi.quantity * p.price) AS monthly_revenue
+FROM orders o
+JOIN order_items oi
+    ON o.order_id = oi.order_id
+JOIN products p
+    ON oi.product_id = p.product_id
+WHERE o.status = 'Delivered'
+GROUP BY DATE_FORMAT(o.order_date, '%Y-%m')
+ORDER BY month;
+
+
+-- 4. Category-wise Revenue Share
+SELECT
+    p.category,
+    SUM(oi.quantity * p.price) AS category_revenue,
+    ROUND(
+        SUM(oi.quantity * p.price) * 100.0 /
+        SUM(SUM(oi.quantity * p.price)) OVER (),
+        2
+    ) AS revenue_percentage
+FROM products p
+JOIN order_items oi
+    ON p.product_id = oi.product_id
+JOIN orders o
+    ON oi.order_id = o.order_id
+WHERE o.status = 'Delivered'
+GROUP BY p.category
+ORDER BY category_revenue DESC;
+
+
+-- 5. Customer Spending Rank
+WITH customer_spending AS (
+    SELECT
+        c.customer_id,
+        c.customer_name,
+        SUM(oi.quantity * p.price) AS total_spent
+    FROM customers c
+    JOIN orders o
+        ON c.customer_id = o.customer_id
+    JOIN order_items oi
+        ON o.order_id = oi.order_id
+    JOIN products p
+        ON oi.product_id = p.product_id
+    WHERE o.status = 'Delivered'
+    GROUP BY c.customer_id, c.customer_name
+)
+
+SELECT
+    customer_name,
+    total_spent,
+    RANK() OVER (ORDER BY total_spent DESC) AS spending_rank,
+    CASE
+        WHEN total_spent >= 60000 THEN 'Platinum'
+        WHEN total_spent >= 20000 THEN 'Gold'
+        ELSE 'Silver'
+    END AS customer_tier
+FROM customer_spending
+ORDER BY spending_rank;
+
+
+-- 6. Customers With No Orders
+SELECT
+    c.customer_id,
+    c.customer_name,
+    c.city,
+    c.email
+FROM customers c
+LEFT JOIN orders o
+    ON c.customer_id = o.customer_id
+WHERE o.order_id IS NULL;
+
+
